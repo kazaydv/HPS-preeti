@@ -630,16 +630,8 @@ section[id],h2[id]{scroll-margin-top:12px}
       <div class="field"><label for="phone">df]afOn gDa/</label><input id="phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel" required placeholder="98XXXXXXXX"></div>
       <div class="field"><label for="address">7]ufgf</label><textarea id="address" name="address" autocomplete="street-address" required placeholder="जिल्ला, नगरपालिका, वडा, टोल"></textarea></div>
       <div class="hp" aria-hidden="true"><label for="website">Website</label><input id="website" name="website" type="text" tabindex="-1" autocomplete="off"></div>
-      <button class="btn" type="submit" style="font-size:19px"><span><bdi>c8{/ ug{'xf];\ <bdi class="lat">·</bdi> </bdi><span id="btnPrice">? !,())</span></span><small>;fdfg kfPkl5 dfq k};f</small></button>
+      <button class="btn" type="submit" id="orderBtn" style="font-size:19px"><span><bdi>c8{/ ug{'xf];\ <bdi class="lat">·</bdi> </bdi><span id="btnPrice">? !,())</span></span><small>;fdfg kfPkl5 dfq k};f</small></button>
       <div class="cod"><bdi>🔒 g]kfne/ lgMz'Ns 8]lne/L <bdi class="lat">·</bdi> c8{/kl5 kmf]gdfkm{t sGkmd]{;g</bdi></div>
-    </div>
-
-    
-    <div class="confirm" id="step2">
-      <h3 style="font-size:20px">c8{/ k'li6 ug{'xf];\</h3>
-      <dl><dt>gfd</dt><dd id="c_name"></dd><dt>df]afOn</dt><dd id="c_phone"></dd><dt>7]ufgf</dt><dd id="c_address"></dd><dt>Kofs]h</dt><dd id="c_pkg"></dd><dt>hDdf</dt><dd id="c_total"></dd></dl>
-      <button class="btn" type="button" id="confirmBtn">c8{/ k'li6 ug{'xf];\ ✓<small>;fdfg kfPkl5 dfq k};f</small></button>
-      <button class="ghost" type="button" id="editBtn">ljj/0f ;Rofpg'xf];\</button>
     </div>
     
     <div class="err" id="err"></div>
@@ -759,17 +751,21 @@ section[id],h2[id]{scroll-margin-top:12px}
   function showErr(m){ var e = $("err"); e.textContent = m; e.style.display = "block"; }
   function hideErr(){ $("err").style.display = "none"; }
 
-  var PKG_P = {"1":'! af]tn <bdi class="lat">–</bdi> <bdi class="lat">60ml</bdi>',"2":'@ af]tn <bdi class="lat">–</bdi> <bdi class="lat">60ml</bdi>',"3":'# af]tn <bdi class="lat">–</bdi> <bdi class="lat">60ml</bdi>'};
-  var pending = null, pendingPack = null;
-  form.addEventListener("submit", function(e){
-    e.preventDefault(); hideErr();
+  /* our own step counters: no names, phones or addresses are sent */
+  function step(ev, params){ try{ if(window.fbq) fbq('trackCustom', ev, params || {}); }catch(e){} }
+  var posting = false;
+  form.addEventListener("submit", async function(e){
+    e.preventDefault(); if(posting) return; hideErr();
     if($("website").value) return; // bot
     var ph = $("phone"); ph.value = cleanPhone(ph.value);
     ph.setCustomValidity(/^9[6-8]\d{8}$/.test(ph.value) ? "" : "कृपया ठीक नेपाली मोबाइल नम्बर हाल्नुहोस्");
-    if(!form.checkValidity()){ form.reportValidity(); return; }
+    if(!form.checkValidity()){
+      var bad = form.querySelector("input:invalid,textarea:invalid");
+      step("OrderFormError", {field: bad ? bad.id : ""});
+      form.reportValidity(); return;
+    }
     var p = selectedPack(), price = p.getAttribute("data-price");
-    pendingPack = p;
-    pending = new URLSearchParams();
+    var pending = new URLSearchParams();
     pending.append("name", $("name").value.trim());
     pending.append("phone", ph.value);
     pending.append("address", $("address").value.trim());
@@ -783,32 +779,19 @@ section[id],h2[id]{scroll-margin-top:12px}
     pending.append("fbp", cookie("_fbp"));
     pending.append("fbc", cookie("_fbc") || (attrib.fbclid ? "fb.1." + Date.now() + "." + attrib.fbclid : ""));
     Object.keys(attrib).forEach(function(k){ pending.append(k, attrib[k]); });
-    $("c_name").textContent = pending.get("name");
-    $("c_phone").textContent = pending.get("phone");
-    $("c_address").textContent = pending.get("address");
-    $("c_pkg").innerHTML = PKG_P[p.value] || p.getAttribute("data-label");
-    $("c_total").textContent = "? " + toNe(price);
-    $("step1").style.display = "none"; $("step2").style.display = "block";
-    $("step2").scrollIntoView({behavior:"smooth", block:"center"});
-  });
-  $("editBtn").addEventListener("click", function(){ $("step2").style.display = "none"; $("step1").style.display = "block"; });
-
-  var posting = false;
-  $("confirmBtn").addEventListener("click", async function(){
-    if(!pending || posting) return; posting = true; this.disabled = true;
-    var btn = this, label = btn.firstChild.textContent;
-    btn.firstChild.textContent = "c8{/ k7fpFb}․․․";
+    posting = true; step("OrderSubmit");
+    var btn = $("orderBtn"), label = btn.innerHTML; btn.disabled = true;
+    btn.textContent = "c8{/ k7fpFb}․․․";
     var orderId = "ORD-" + Date.now() + "-" + Math.floor(Math.random()*900+100);
     var body = new URLSearchParams(pending.toString()); body.append("order_id", orderId);
-    var price = pending.get("total");
     try{
       var ctrl = ("AbortController" in window) ? new AbortController() : null;
       var t = ctrl ? setTimeout(function(){ ctrl.abort(); }, 20000) : null;
       await fetch(APPS_SCRIPT_URL, {method:"POST", mode:"no-cors", keepalive:true, headers:{"Content-Type":"application/x-www-form-urlencoded"}, body:body.toString(), signal: ctrl ? ctrl.signal : undefined});
       if(t) clearTimeout(t);
-      location.href = "thankyou.html?order_id=" + encodeURIComponent(orderId) + "&value=" + encodeURIComponent(price) + "&pack=" + encodeURIComponent(pendingPack.value);
+      location.href = "thankyou.html?order_id=" + encodeURIComponent(orderId) + "&value=" + encodeURIComponent(price) + "&pack=" + encodeURIComponent(p.value);
     }catch(err){
-      posting = false; btn.disabled = false; btn.firstChild.textContent = label;
+      posting = false; btn.disabled = false; btn.innerHTML = label; step("OrderSendFailed");
       showErr("g]6js{ q'l6। s[kof OG6/g]6 hfFr u/]/ km]l/ k|of; ug{'xf];\\।");
     }
   });
